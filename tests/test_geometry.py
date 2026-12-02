@@ -16,12 +16,14 @@ from cap_harness.geometry import (
     crop_point_cloud,
     estimate_oriented_bounding_box,
     mask_to_point_cloud,
+    matrix_to_pose,
     matrix_to_quaternion_wxyz,
     pose_from_mapping,
     quaternion_wxyz_to_matrix,
     rpy_deg_to_quaternion_wxyz,
     select_top_down_grasp,
     transform_point_cloud,
+    transform_pose,
 )
 
 
@@ -192,3 +194,33 @@ def test_obb_and_explicit_top_down_selection() -> None:
     assert selected is candidates.grasps[1]
     with pytest.raises(ValueError, match="expected 'world'"):
         select_top_down_grasp(candidates, frame="world")
+
+
+@pytest.mark.parametrize(
+    "near_unit",
+    [
+        np.array([1.0 + 9e-6, 0.0, 0.0, 0.0]),
+        np.array([0.7071, 0.7071, 0.0, 0.0]),
+    ],
+)
+def test_near_unit_quaternion_normalizes_for_matrix_and_transform(near_unit: np.ndarray) -> None:
+    rotation = quaternion_wxyz_to_matrix(near_unit)
+    np.testing.assert_allclose(rotation.T @ rotation, np.eye(3), atol=1e-12)
+    np.testing.assert_allclose(
+        matrix_to_quaternion_wxyz(rotation),
+        near_unit / np.linalg.norm(near_unit),
+        atol=1e-12,
+    )
+
+    pose = Pose(position=np.array([0.1, 0.2, 0.3]), quaternion_wxyz=near_unit, frame="camera")
+    assert np.linalg.norm(pose.quaternion_wxyz) == pytest.approx(1.0, abs=1e-12)
+    round_trip = matrix_to_pose(pose.as_matrix(), frame="camera")
+    np.testing.assert_allclose(round_trip.quaternion_wxyz, pose.quaternion_wxyz, atol=1e-12)
+    transformed = transform_pose(
+        pose,
+        np.eye(4),
+        source_frame="camera",
+        target_frame="base",
+    )
+    assert transformed.frame == "base"
+    np.testing.assert_allclose(transformed.position, [0.1, 0.2, 0.3], atol=1e-12)
