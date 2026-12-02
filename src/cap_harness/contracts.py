@@ -252,6 +252,10 @@ class Pose:
         norm = float(np.linalg.norm(quaternion))
         if not np.isclose(norm, 1.0, rtol=0.0, atol=1e-5):
             raise ValueError("quaternion_wxyz must be normalized to unit length")
+        # Normalize any within-tolerance drift so as_matrix() remains strictly orthonormal.
+        if norm != 1.0:
+            quaternion = np.array(quaternion / norm, copy=True, order="C")
+            quaternion.setflags(write=False)
         object.__setattr__(self, "position", position)
         object.__setattr__(self, "quaternion_wxyz", quaternion)
         object.__setattr__(self, "frame", _non_empty_string(self.frame, "frame"))

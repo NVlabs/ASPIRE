@@ -58,7 +58,7 @@ def quaternion_wxyz_to_matrix(quaternion_wxyz: object) -> np.ndarray:
     norm = float(np.linalg.norm(quaternion))
     if not np.isclose(norm, 1.0, atol=1e-5, rtol=0.0):
         raise ValueError("quaternion_wxyz must be normalized to unit length")
-    w, x, y, z = quaternion
+    w, x, y, z = quaternion / norm
     rotation = np.array(
         [
             [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
