@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import tempfile
+import threading
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
@@ -31,6 +32,9 @@ install_service_runtime(app)
 _PLANNERS: dict[tuple[str, float | None, float | None], Any] = {}
 _IK_SOLVERS: dict[str, Any] = {}
 _SEGMENTATION_KINEMATICS: dict[str, Any] = {}
+# Requests share the cached solvers and each sets its own scene with update_world,
+# so cuRobo calls run one at a time.
+_CUROBO_LOCK = threading.Lock()
 _SEGMENTATION_TOLERANCE_M = 0.02
 _LOGGER = logging.getLogger(__name__)
 
@@ -1084,9 +1088,14 @@ def _plan_synchronized(request: SynchronizedPlanRequest) -> SynchronizedPlanResp
     return SynchronizedPlanResponse(joint_positions_base64=output, dt_s=dt)
 
 
+def _locked_call(function: Any, request: Any) -> Any:
+    with _CUROBO_LOCK:  # held in the worker thread for the whole cuRobo call
+        return function(request)
+
+
 async def _worker(function: Any, request: Any) -> Any:
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, functools.partial(function, request))
+    return await loop.run_in_executor(None, functools.partial(_locked_call, function, request))
 
 
 async def _run_request(function: Any, request: Any) -> Any:
