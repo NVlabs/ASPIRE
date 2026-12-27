@@ -385,7 +385,7 @@ def select_top_down_grasp(
     norm = float(np.linalg.norm(up))
     if norm <= 0.0:
         raise ValueError("up_axis must be non-zero")
-    up /= norm
+    up = up / norm
 
     selected: GraspCandidate | None = None
     for candidate in candidates:
